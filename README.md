@@ -2,23 +2,24 @@
 
 Official AI-powered study & mentor Android app for **FUTURE VISION CLASSES**.
 
-## How to Build the APK from GitHub
+## GitHub se APK Kaise Banayein (Step-by-Step)
 
-1. Push this repository to GitHub (on the `main` or `master` branch).
-2. Open your repository on GitHub and click the **Actions** tab.
-3. Select the **Build Android APK** workflow (it starts automatically on every push, or click **Run workflow**).
-4. Once the green checkmark finishes, scroll down to **Artifacts** and download **`FutureVision-APK`**.
-5. Extract the ZIP to get `app-debug.apk` (signed with the Firebase-registered keystore so Gemini AI Chat, Quiz Mode, and App Check work out of the box) and install it on Android phones.
+1. Is project ko **GitHub** repository par push karein (AI Studio ke GitHub push option se ya git push se).
+2. GitHub par apni repository kholein aur upar **Actions** tab par click karein.
+3. Left side me **Build Android APK** workflow select karein. Har push par yeh automatically start hota hai (ya **Run workflow** button se manually start karein).
+4. Build complete hone par (green tick ✅ aane ke baad) us workflow run ko open karein.
+5. Sabse neeche **Artifacts** section me **`FutureVisionClasses-APK`** par click karke ZIP download karein.
+6. ZIP extract karein — aapko **`FutureVisionClasses.apk`** milega, jise Android phone me install kar sakte hain.
 
-## Local Build Instructions (Android Studio / Terminal)
+## Local / Android Studio Build Steps
 
 ```bash
-# 1. Restore the keystore from the tracked base64 file (first time only)
+# 1. Restore keystore (first time only)
 base64 -d debug.keystore.base64 > debug.keystore
 
-# 2. Build the APK
+# 2. Build APK
+chmod +x gradlew
 ./gradlew :app:assembleDebug
 ```
 
-Output APK path:
-`app/build/outputs/apk/debug/app-debug.apk`
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`
