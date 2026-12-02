@@ -4,22 +4,18 @@ Official AI-powered study & mentor Android app for **FUTURE VISION CLASSES**.
 
 ## GitHub se APK Kaise Banayein (Step-by-Step)
 
-1. Is project ko **GitHub** repository par push karein (AI Studio ke GitHub push option se ya git push se).
+1. Is project ko **GitHub** par push karein (AI Studio ke GitHub Push option se).
 2. GitHub par apni repository kholein aur upar **Actions** tab par click karein.
-3. Left side me **Build Android APK** workflow select karein. Har push par yeh automatically start hota hai (ya **Run workflow** button se manually start karein).
-4. Build complete hone par (green tick ✅ aane ke baad) us workflow run ko open karein.
-5. Sabse neeche **Artifacts** section me **`FutureVisionClasses-APK`** par click karke ZIP download karein.
-6. ZIP extract karein — aapko **`FutureVisionClasses.apk`** milega, jise Android phone me install kar sakte hain.
+3. Left side me **Build Android APK** workflow select karein. Har push par yeh automatically start hota hai (ya **Run workflow** button dabakar manually chalayein).
+4. Build complete hone par (green tick ✅ aane ke baad) us run ko kholein.
+5. Sabse neeche **Artifacts** section me **`FutureVisionClasses-APK`** download karein aur ZIP extract karke **`FutureVisionClasses.apk`** phone me install karein.
+
+> Agar kisi wajah se `.github/workflows/build-apk.yml` repo me show na ho, to repo ke **Actions -> New workflow -> set up a workflow yourself** me `.github/workflows/build-apk.yml` ka content paste karke commit kar dein — turant APK build ho jayega.
 
 ## Local / Android Studio Build Steps
 
 ```bash
-# 1. Restore keystore (first time only)
-base64 -d debug.keystore.base64 > debug.keystore
-
-# 2. Build APK
-chmod +x gradlew
-./gradlew :app:assembleDebug
+gradle :app:assembleDebug
 ```
 
 Output APK: `app/build/outputs/apk/debug/app-debug.apk`
