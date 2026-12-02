@@ -2,15 +2,16 @@
 
 Official AI-powered study & mentor Android app for **FUTURE VISION CLASSES**.
 
-## GitHub se APK Kaise Banayein (Step-by-Step)
+## GitHub se Working AI APK Kaise Banayein (Step-by-Step)
 
-1. Is project ko **GitHub** par push karein (AI Studio ke GitHub Push option se).
-2. GitHub par apni repository kholein aur upar **Actions** tab par click karein.
-3. Left side me **Build Android APK** workflow select karein. Har push par yeh automatically start hota hai (ya **Run workflow** button dabakar manually chalayein).
-4. Build complete hone par (green tick ✅ aane ke baad) us run ko kholein.
-5. Sabse neeche **Artifacts** section me **`FutureVisionClasses-APK`** download karein aur ZIP extract karke **`FutureVisionClasses.apk`** phone me install karein.
+1. Is project ko **GitHub** par push karein.
+2. **Firebase AI ke liye zaroori step:** Agar AI Studio ne `app/google-services.json` ko GitHub par push nahi kiya ho, to GitHub repo me **Settings -> Secrets and variables -> Actions -> New repository secret** kholein:
+   - **Name:** `GOOGLE_SERVICES_JSON`
+   - **Secret:** Apni `app/google-services.json` file ka poora JSON text paste karke save karein.
+3. GitHub par **Actions** tab -> **Build Android APK** -> **Run workflow** (ya push par auto-run) chalayein.
+4. Green tick ✅ aane ke baad **Artifacts** me **`FutureVisionClasses-APK`** download karke **`FutureVisionClasses.apk`** install karein.
 
-> Agar kisi wajah se `.github/workflows/build-apk.yml` repo me show na ho, to repo ke **Actions -> New workflow -> set up a workflow yourself** me `.github/workflows/build-apk.yml` ka content paste karke commit kar dein — turant APK build ho jayega.
+> Ya aap AI Studio ke **Settings -> Generate APK** option se bhi seedha APK bana sakte hain (wahan `app/google-services.json` pehle se maujood hai).
 
 ## Local / Android Studio Build Steps
 

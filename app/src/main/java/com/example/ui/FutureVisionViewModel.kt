@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.ai.ensureFirebaseInitialized
 import com.example.data.StudentPreferences
 import com.example.data.local.AppDatabase
 import com.example.data.local.SearchHistoryEntity
@@ -508,6 +509,9 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
         activeChatJob = viewModelScope.launch {
             try {
+                if (!ensureFirebaseInitialized(getApplication())) {
+                    throw IllegalStateException("Default FirebaseApp is not initialized")
+                }
                 if (activeChat == null) {
                     activeChat = generativeModel.startChat(
                         history = listOf(
@@ -715,6 +719,9 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
         activeChatJob = viewModelScope.launch {
             try {
+                if (!ensureFirebaseInitialized(getApplication())) {
+                    throw IllegalStateException("Default FirebaseApp is not initialized")
+                }
                 val bitmap = withTimeout(AI_TIMEOUT_MS) {
                     val response = imageGenModel.generateContent(cleaned)
                     response.candidates.firstOrNull()
@@ -882,6 +889,9 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
         activeQuizJob = viewModelScope.launch {
             try {
+                if (!ensureFirebaseInitialized(getApplication())) {
+                    throw IllegalStateException("Default FirebaseApp is not initialized")
+                }
                 val topicClause = if (topic.isBlank()) {
                     "important mixed topics"
                 } else {
@@ -1045,6 +1055,8 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
         val raw = e.localizedMessage.orEmpty()
         val lower = raw.lowercase()
         return when {
+            lower.contains("firebaseapp is not initialized") || lower.contains("google-services") ->
+                "Is APK me Firebase config (google-services.json) missing hai. GitHub Secrets me GOOGLE_SERVICES_JSON add karke APK dubara banayein ya AI Studio ke APK option se install karein."
             e is IOException || lower.contains("unable to resolve host") || lower.contains("network") ->
                 "Network error aaya hai. Kripya apna internet check karke Retry dabayein."
             lower.contains("429") || lower.contains("resource_exhausted") || lower.contains("quota") ->
