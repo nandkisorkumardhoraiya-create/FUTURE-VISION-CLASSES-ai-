@@ -1,0 +1,6 @@
+{
+  "name": "Future Vision",
+  "description": "Educational coaching app for FUTURE VISION CLASSES with a Gemini-powered AI Study Tutor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
