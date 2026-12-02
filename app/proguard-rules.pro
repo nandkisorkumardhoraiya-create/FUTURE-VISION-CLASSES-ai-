@@ -13,7 +13,9 @@
 -keep class com.example.data.local.** { *; }
 -keep class com.example.ui.** { *; }
 
-# Keep Firebase AI Logic & App Check classes
--keep class com.google.firebase.ai.** { *; }
--keep class com.google.firebase.appcheck.** { *; }
--dontwarn com.google.firebase.ai.**
+# Keep OkHttp / Okio clean
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+

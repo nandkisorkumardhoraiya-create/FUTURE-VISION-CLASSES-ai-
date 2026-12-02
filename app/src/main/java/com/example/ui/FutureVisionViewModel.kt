@@ -7,7 +7,13 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
-import com.example.ai.ensureFirebaseInitialized
+import com.example.ai.GEMINI_CHAT_FALLBACK_MODEL
+import com.example.ai.GEMINI_CHAT_PRIMARY_MODEL
+import com.example.ai.GEMINI_IMAGE_FALLBACK_MODEL
+import com.example.ai.GEMINI_IMAGE_PRIMARY_MODEL
+import com.example.ai.GeminiApiException
+import com.example.ai.GeminiDirectClient
+import com.example.ai.GeminiTurn
 import com.example.data.StudentPreferences
 import com.example.data.local.AppDatabase
 import com.example.data.local.SearchHistoryEntity
@@ -16,19 +22,12 @@ import com.example.util.GeneratedPdfResult
 import com.example.util.ImageHelper
 import com.example.util.NetworkMonitor
 import com.example.util.PdfHelper
-import com.google.firebase.Firebase
-import com.google.firebase.ai.Chat
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.ImagePart
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.ResponseModality
-import com.google.firebase.ai.type.Schema
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,10 +44,9 @@ import kotlin.random.Random
 private const val TAG = "FutureVisionViewModel"
 private const val ACCESS_PASSWORD = "7298"
 private const val ADMIN_PASSWORD = "priti22"
-private const val TUTOR_MODEL_NAME = "gemini-3.8-flash"
-private const val IMAGE_GEN_MODEL_NAME = "gemini-nano-banana-2.1"
-private const val AI_TIMEOUT_MS = 60_000L
-private const val MAX_TRANSIENT_RETRIES = 2
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val MAX_TRANSIENT_RETRIES = 1
 
 private const val TUTOR_SYSTEM_INSTRUCTION =
     "You are an expert, warm, deeply empathetic, and trustworthy teacher-mentor at FUTURE VISION CLASSES. " +
@@ -60,6 +58,10 @@ private const val TUTOR_SYSTEM_INSTRUCTION =
         "When a student shares personal or emotional topics, listen without judgment, validate their feelings warmly like a caring elder mentor, talk naturally in comforting Hindi/English/Hinglish, help them rebuild self-confidence and emotional clarity, and offer gentle, positive guidance. " +
         "If a student ever mentions self-harm or severe crisis, gently encourage them to reach out to a trusted family member, teacher, or helpline right away while remaining deeply supportive. " +
         "If an image of a question or handwritten work is provided, read it carefully and solve it step-by-step."
+
+private const val QUIZ_SYSTEM_INSTRUCTION =
+    "You are an expert teacher at FUTURE VISION CLASSES creating accurate, high-quality " +
+        "5-question practice MCQs for school and competitive coaching students in India."
 
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -177,69 +179,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             initialValue = emptyList()
         )
 
-    private val generativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = TUTOR_MODEL_NAME,
-            generationConfig = generationConfig {
-                temperature = 0.4f
-            },
-            systemInstruction = content { text(TUTOR_SYSTEM_INSTRUCTION) }
-        )
-    }
-
-    private val imageGenModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = IMAGE_GEN_MODEL_NAME,
-            generationConfig = generationConfig {
-                responseModalities = listOf(ResponseModality.IMAGE)
-            }
-        )
-    }
-
-    private val quizSchema = Schema.obj(
-        properties = mapOf(
-            "quizTitle" to Schema.string(description = "Short catchy quiz title"),
-            "questions" to Schema.array(
-                items = Schema.obj(
-                    properties = mapOf(
-                        "question" to Schema.string(
-                            description = "Clear MCQ question in simple English or Hinglish"
-                        ),
-                        "options" to Schema.array(
-                            items = Schema.string(),
-                            description = "Exactly 4 concise answer options"
-                        ),
-                        "correctIndex" to Schema.integer(
-                            description = "Zero-based index (0, 1, 2, or 3) of the correct option"
-                        ),
-                        "explanation" to Schema.string(
-                            description = "Short, friendly explanation in simple Hindi/English"
-                        )
-                    )
-                ),
-                description = "Exactly 5 multiple-choice questions"
-            )
-        )
-    )
-
-    private val quizModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = TUTOR_MODEL_NAME,
-            generationConfig = generationConfig {
-                temperature = 0.2f
-                responseMimeType = "application/json"
-                responseSchema = quizSchema
-            },
-            systemInstruction = content {
-                text(
-                    "You are an expert teacher at FUTURE VISION CLASSES creating accurate, high-quality " +
-                        "5-question practice MCQs for school and competitive coaching students in India."
-                )
-            }
-        )
-    }
-
-    private var activeChat: Chat? = null
+    private val chatHistoryTurns = mutableListOf<GeminiTurn>()
     private var activeChatJob: Job? = null
     private var activeQuizJob: Job? = null
 
@@ -273,7 +213,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             prefs.clearStudentName()
             _studentName.value = null
-            activeChat = null
+            chatHistoryTurns.clear()
             _chatUiState.value = ChatUiState()
             _passwordModalState.value = PasswordModalState()
             _imageGenDialogState.value = ImageGenDialogState()
@@ -402,7 +342,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearChat() {
         activeChatJob?.cancel()
-        activeChat = null
+        chatHistoryTurns.clear()
         _chatUiState.value = ChatUiState(
             messages = emptyList(),
             status = ChatAiStatus.Idle,
@@ -507,53 +447,63 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
+        if (!GeminiDirectClient.hasConfiguredApiKey()) {
+            appendOrReplaceError(
+                assistantMessageId = assistantMessageId,
+                errorText = "GEMINI_API_KEY set nahi hai. AI Studio ke Secrets panel (ya GitHub Secrets) me GEMINI_API_KEY add karein.",
+                failedPrompt = prompt,
+                failedImage = attachedImage,
+                wasImageGen = false
+            )
+            return
+        }
+
         activeChatJob = viewModelScope.launch {
             try {
-                if (!ensureFirebaseInitialized(getApplication())) {
-                    throw IllegalStateException("Default FirebaseApp is not initialized")
-                }
-                if (activeChat == null) {
-                    activeChat = generativeModel.startChat(
-                        history = listOf(
-                            content("user") { text("Mera naam $currentStudent hai.") },
-                            content("model") {
-                                text(
-                                    "Namaste $currentStudent! Main aapki padhai aur har tarah ki uljhan me aapke saath hoon. " +
-                                        "Bataiye aaj kya baat karni hai ya kya padhna hai?"
-                                )
-                            }
+                if (chatHistoryTurns.isEmpty()) {
+                    chatHistoryTurns.add(GeminiTurn(role = "user", text = "Mera naam $currentStudent hai."))
+                    chatHistoryTurns.add(
+                        GeminiTurn(
+                            role = "model",
+                            text = "Namaste $currentStudent! Main aapki padhai aur har tarah ki uljhan me aapke saath hoon. " +
+                                "Bataiye aaj kya baat karni hai ya kya padhna hai?"
                         )
                     )
                 }
-                val chat = activeChat ?: throw IllegalStateException("Chat session unavailable.")
 
-                val requestContent = content {
-                    if (attachedImage != null) {
-                        image(attachedImage)
-                    }
-                    text(prompt)
-                }
+                val pendingTurn = GeminiTurn(
+                    role = "user",
+                    text = prompt,
+                    imageBitmap = attachedImage
+                )
+                val requestHistory = (chatHistoryTurns + pendingTurn).toList()
 
                 var attempt = 0
                 var succeeded = false
                 var lastException: Exception? = null
 
                 while (attempt <= MAX_TRANSIENT_RETRIES && !succeeded) {
+                    val useFallbackModel = attempt > 0
+                    val modelName = if (useFallbackModel) GEMINI_CHAT_FALLBACK_MODEL else GEMINI_CHAT_PRIMARY_MODEL
+                    val timeoutMs = if (useFallbackModel) FALLBACK_TIMEOUT_MS else PRIMARY_TIMEOUT_MS
                     val accumulatedText = StringBuilder()
+
                     try {
                         if (attempt > 0) {
                             _chatUiState.update {
                                 it.copy(
-                                    status = ChatAiStatus.Loading("Server busy hai, fast retry kar rahe hain...")
+                                    status = ChatAiStatus.Loading("Fast server switch kar rahe hain...")
                                 )
                             }
-                            val jitterMs = Random.nextLong(250L, 850L)
-                            delay(1000L * attempt + jitterMs)
+                            delay(500L + Random.nextLong(150L, 450L))
                         }
 
-                        withTimeout(AI_TIMEOUT_MS) {
-                            chat.sendMessageStream(requestContent).collect { chunk ->
-                                val chunkText = chunk.text.orEmpty()
+                        withTimeout(timeoutMs) {
+                            GeminiDirectClient.streamChat(
+                                modelName = modelName,
+                                systemInstruction = TUTOR_SYSTEM_INSTRUCTION,
+                                history = requestHistory
+                            ).collect { chunkText ->
                                 if (chunkText.isNotEmpty()) {
                                     accumulatedText.append(chunkText)
                                     val partial = accumulatedText.toString()
@@ -586,6 +536,9 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
                         if (accumulatedText.isNotBlank()) {
                             val finalReply = accumulatedText.toString().trim()
+                            chatHistoryTurns.add(pendingTurn)
+                            chatHistoryTurns.add(GeminiTurn(role = "model", text = finalReply))
+
                             val generatedPdf = if (wantsAutoPdf) {
                                 PdfHelper.createStudyPdf(
                                     context = getApplication(),
@@ -621,13 +574,20 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                             attempt++
                         }
                     } catch (e: TimeoutCancellationException) {
-                        throw e
+                        currentCoroutineContext().ensureActive()
+                        lastException = e
+                        if (attempt < MAX_TRANSIENT_RETRIES && accumulatedText.isEmpty()) {
+                            Log.w(TAG, "Primary model timed out, switching to fallback...", e)
+                            attempt++
+                        } else {
+                            throw e
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         lastException = e
                         if (isTransientError(e) && attempt < MAX_TRANSIENT_RETRIES && accumulatedText.isEmpty()) {
-                            Log.w(TAG, "Transient AI error on attempt ${attempt + 1}, retrying...", e)
+                            Log.w(TAG, "Transient AI error on attempt ${attempt + 1}, switching to fallback...", e)
                             attempt++
                         } else {
                             throw e
@@ -639,7 +599,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                     throw (lastException ?: IllegalStateException("Unable to generate response."))
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI Tutor streaming timed out", e)
+                Log.e(TAG, "Gemini chat streaming timed out", e)
                 appendOrReplaceError(
                     assistantMessageId = assistantMessageId,
                     errorText = "Network slow hone ke karan 60s me response nahi aaya. Kripya Retry dabayein.",
@@ -650,7 +610,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI Tutor failed", e)
+                Log.e(TAG, "Direct Gemini chat failed", e)
                 appendOrReplaceError(
                     assistantMessageId = assistantMessageId,
                     errorText = mapFriendlyError(e),
@@ -717,17 +677,35 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
+        if (!GeminiDirectClient.hasConfiguredApiKey()) {
+            appendOrReplaceError(
+                assistantMessageId = assistantMessageId,
+                errorText = "GEMINI_API_KEY set nahi hai. AI Studio ke Secrets panel (ya GitHub Secrets) me GEMINI_API_KEY add karein.",
+                failedPrompt = cleaned,
+                failedImage = null,
+                wasImageGen = true
+            )
+            return
+        }
+
         activeChatJob = viewModelScope.launch {
             try {
-                if (!ensureFirebaseInitialized(getApplication())) {
-                    throw IllegalStateException("Default FirebaseApp is not initialized")
-                }
-                val bitmap = withTimeout(AI_TIMEOUT_MS) {
-                    val response = imageGenModel.generateContent(cleaned)
-                    response.candidates.firstOrNull()
-                        ?.content?.parts?.filterIsInstance<ImagePart>()
-                        ?.firstOrNull()
-                        ?.image
+                val bitmap = withTimeout(PRIMARY_TIMEOUT_MS + FALLBACK_TIMEOUT_MS) {
+                    try {
+                        GeminiDirectClient.generateImage(
+                            modelName = GEMINI_IMAGE_PRIMARY_MODEL,
+                            prompt = cleaned
+                        )
+                    } catch (e: GeminiApiException) {
+                        if (e.httpCode == 404 || e.httpCode == 400) {
+                            GeminiDirectClient.generateImage(
+                                modelName = GEMINI_IMAGE_FALLBACK_MODEL,
+                                prompt = cleaned
+                            )
+                        } else {
+                            throw e
+                        }
+                    }
                 }
 
                 if (bitmap != null) {
@@ -760,23 +738,13 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                     failedImage = null,
                     wasImageGen = true
                 )
-            } catch (e: QuotaExceededException) {
-                Log.e(TAG, "Image generation quota exceeded", e)
-                appendOrReplaceError(
-                    assistantMessageId = assistantMessageId,
-                    errorText = "Image generation quota limit reach ho gayi hai. Firebase Blaze plan ya thodi der baad Retry check karein.",
-                    failedPrompt = cleaned,
-                    failedImage = null,
-                    wasImageGen = true
-                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Image generation failed", e)
                 appendOrReplaceError(
                     assistantMessageId = assistantMessageId,
-                    errorText = e.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "Image generate nahi ho payi. (Note: Gemini image generation ke liye Firebase Blaze plan zaroori hota hai.)",
+                    errorText = mapFriendlyError(e),
                     failedPrompt = cleaned,
                     failedImage = null,
                     wasImageGen = true
@@ -887,11 +855,18 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             historyRepository.logSearch(studentName = currentStudent, queryText = quizSummary)
         }
 
+        if (!GeminiDirectClient.hasConfiguredApiKey()) {
+            _quizState.value = QuizModalState.Error(
+                message = "GEMINI_API_KEY set nahi hai. AI Studio ke Secrets panel (ya GitHub Secrets) me GEMINI_API_KEY add karein.",
+                subject = subject,
+                topic = topic,
+                difficulty = difficulty
+            )
+            return
+        }
+
         activeQuizJob = viewModelScope.launch {
             try {
-                if (!ensureFirebaseInitialized(getApplication())) {
-                    throw IllegalStateException("Default FirebaseApp is not initialized")
-                }
                 val topicClause = if (topic.isBlank()) {
                     "important mixed topics"
                 } else {
@@ -908,16 +883,22 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                 var lastException: Exception? = null
 
                 while (attempt <= MAX_TRANSIENT_RETRIES && parsedQuestions.isEmpty()) {
+                    val useFallbackModel = attempt > 0
+                    val modelName = if (useFallbackModel) GEMINI_CHAT_FALLBACK_MODEL else GEMINI_CHAT_PRIMARY_MODEL
+                    val timeoutMs = if (useFallbackModel) FALLBACK_TIMEOUT_MS else PRIMARY_TIMEOUT_MS
+
                     try {
                         if (attempt > 0) {
-                            val jitterMs = Random.nextLong(250L, 850L)
-                            delay(1000L * attempt + jitterMs)
+                            delay(500L + Random.nextLong(150L, 450L))
                         }
 
-                        val response = withTimeout(AI_TIMEOUT_MS) {
-                            quizModel.generateContent(prompt)
+                        val jsonString = withTimeout(timeoutMs) {
+                            GeminiDirectClient.generateQuizJson(
+                                modelName = modelName,
+                                systemInstruction = QUIZ_SYSTEM_INSTRUCTION,
+                                prompt = prompt
+                            )
                         }
-                        val jsonString = response.text ?: throw IllegalStateException("Empty quiz response.")
                         val root = JSONObject(jsonString)
                         quizTitle = root.optString("quizTitle", "$subject Practice Quiz")
                         val questionsArray = root.getJSONArray("questions")
@@ -944,13 +925,20 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                             throw IllegalStateException("No quiz questions were generated.")
                         }
                     } catch (e: TimeoutCancellationException) {
-                        throw e
+                        currentCoroutineContext().ensureActive()
+                        lastException = e
+                        if (attempt < MAX_TRANSIENT_RETRIES) {
+                            Log.w(TAG, "Quiz generation timed out, switching to fallback...", e)
+                            attempt++
+                        } else {
+                            throw e
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         lastException = e
                         if (isTransientError(e) && attempt < MAX_TRANSIENT_RETRIES) {
-                            Log.w(TAG, "Transient quiz error on attempt ${attempt + 1}, retrying...", e)
+                            Log.w(TAG, "Transient quiz error on attempt ${attempt + 1}, switching to fallback...", e)
                             attempt++
                         } else {
                             throw e
@@ -1038,6 +1026,9 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun isTransientError(e: Exception): Boolean {
+        if (e is GeminiApiException) {
+            return e.httpCode in listOf(429, 500, 502, 503, 504)
+        }
         if (e is IOException) return true
         val msg = e.message.orEmpty().lowercase()
         return msg.contains("429") ||
@@ -1055,11 +1046,15 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
         val raw = e.localizedMessage.orEmpty()
         val lower = raw.lowercase()
         return when {
-            lower.contains("firebaseapp is not initialized") || lower.contains("google-services") ->
-                "Is APK me Firebase config (google-services.json) missing hai. GitHub Secrets me GOOGLE_SERVICES_JSON add karke APK dubara banayein ya AI Studio ke APK option se install karein."
-            e is IOException || lower.contains("unable to resolve host") || lower.contains("network") ->
+            (e is GeminiApiException && (e.httpCode == 401 || e.httpCode == 403)) ||
+                lower.contains("api key") || lower.contains("not configured") ->
+                "GEMINI_API_KEY invalid ya missing hai. AI Studio ke Secrets panel (ya GitHub Secrets) me sahi GEMINI_API_KEY set karein."
+            e is IOException && e !is GeminiApiException ->
                 "Network error aaya hai. Kripya apna internet check karke Retry dabayein."
-            lower.contains("429") || lower.contains("resource_exhausted") || lower.contains("quota") ->
+            lower.contains("unable to resolve host") || lower.contains("network") ->
+                "Network error aaya hai. Kripya apna internet check karke Retry dabayein."
+            (e is GeminiApiException && e.httpCode == 429) ||
+                lower.contains("429") || lower.contains("resource_exhausted") || lower.contains("quota") ->
                 "Ek sath bahut saare students use kar rahe hain (server busy). Kripya 2 second baad Retry dabayein."
             raw.isNotBlank() -> raw
             else -> "AI Tutor se connect nahi ho paya. Kripya Retry dabayein."

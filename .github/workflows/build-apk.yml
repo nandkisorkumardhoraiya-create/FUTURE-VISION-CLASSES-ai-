@@ -64,10 +64,10 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare Signing Keystore, Firebase Config & Env
+      - name: Prepare Signing Keystore & Gemini API Env
         shell: bash
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ ! -s debug.keystore ] && [ -s debug.keystore.base64 ]; then
             echo "Restoring debug.keystore from debug.keystore.base64..."
@@ -85,24 +85,15 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          if [ ! -s app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
-            echo "Restoring app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON..."
-            if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
-              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            else
-              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json || rm -f app/google-services.json
-            fi
-          fi
-          if [ ! -s app/google-services.json ]; then
-            echo "::warning::app/google-services.json not found! Add GOOGLE_SERVICES_JSON secret in GitHub Settings -> Secrets -> Actions so Firebase AI works in the built APK."
-          else
-            ls -lh app/google-services.json
-          fi
-          if [ ! -f .env ]; then
+          if [ -n "${GEMINI_API_KEY:-}" ]; then
+            echo "Writing GEMINI_API_KEY into .env from GitHub Secret..."
+            printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > .env
+          elif [ ! -f .env ]; then
+            echo "::warning::GEMINI_API_KEY secret is not set! Add GEMINI_API_KEY in GitHub Settings -> Secrets -> Actions so Gemini AI works in the built APK."
             if [ -f .env.example ]; then
               cp .env.example .env
             else
-              touch .env
+              printf 'GEMINI_API_KEY=YOUR_GEMINI_API_KEY\n' > .env
             fi
           fi
           ls -lh debug.keystore
