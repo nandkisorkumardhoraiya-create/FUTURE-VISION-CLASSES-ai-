@@ -19,12 +19,12 @@
     <string name="modal_wrong_password">Galat Password! Kripya notice me diya gaya password dalein.</string>
     <string name="modal_unlock_button">Unlock</string>
     <string name="modal_cancel_button">Cancel</string>
-    <string name="chat_title">Future Vision AI Tutor</string>
-    <string name="chat_subtitle">Study • Confidence • Personal Guidance</string>
-    <string name="chat_clear_button">Clear Chat</string>
+    <string name="chat_title">Future Vision</string>
+    <string name="chat_subtitle">2.5 Flash • Study &amp; Mentor</string>
+    <string name="chat_clear_button">New Chat</string>
     <string name="chat_back_home_button">Back to Home</string>
-    <string name="chat_quiz_button">Quiz Mode</string>
-    <string name="chat_input_placeholder">Apna sawal ya dil ki baat likhein...</string>
+    <string name="chat_quiz_button">Quiz</string>
+    <string name="chat_input_placeholder">Ask Future Vision AI...</string>
     <string name="chat_send_content_desc">Send message</string>
     <string name="chat_attach_photo_cd">Attach question photo</string>
     <string name="chat_voice_input_cd">Speak your question</string>
@@ -62,4 +62,10 @@
     <string name="pdf_share_button">Share PDF</string>
     <string name="pdf_creating_toast">PDF taiyar ho rahi hai...</string>
     <string name="pdf_error_toast">PDF generate nahi ho payi. Kripya dubara try karein.</string>
+    <string name="app_developer_label">App Developer</string>
+    <string name="app_developer_name">Piyush Kumar Vaishay</string>
+    <string name="teacher_mentor_badge">Head Educator • Mentor</string>
+    <string name="teacher_name">Krishna Sir</string>
+    <string name="teacher_subtitle">FUTURE VISION CLASSES • Guiding You to Success</string>
+    <string name="cd_teacher_photo">Krishna Sir portrait</string>
 </resources>

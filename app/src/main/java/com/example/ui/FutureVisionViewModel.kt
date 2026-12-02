@@ -247,9 +247,6 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
             prefs.studentNameFlow.collect { savedName ->
                 _studentName.value = savedName
                 _isSessionLoaded.value = true
-                if (!savedName.isNullOrBlank() && _chatUiState.value.messages.isEmpty()) {
-                    seedWelcomeMessage(savedName)
-                }
             }
         }
     }
@@ -265,7 +262,6 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             prefs.saveStudentName(cleaned)
             _studentName.value = cleaned
-            seedWelcomeMessage(cleaned)
             onSuccess()
         }
     }
@@ -305,10 +301,6 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
         val entered = _passwordModalState.value.passwordInput.trim()
         if (entered == ACCESS_PASSWORD) {
             _passwordModalState.value = PasswordModalState(isOpen = false)
-            val currentName = _studentName.value ?: "Student"
-            if (_chatUiState.value.messages.isEmpty()) {
-                seedWelcomeMessage(currentName)
-            }
             onUnlocked()
         } else {
             val errorMsg = getApplication<Application>().getString(R.string.modal_wrong_password)
@@ -410,9 +402,8 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
     fun clearChat() {
         activeChatJob?.cancel()
         activeChat = null
-        val currentName = _studentName.value ?: "Student"
         _chatUiState.value = ChatUiState(
-            messages = listOf(createWelcomeMessage(currentName)),
+            messages = emptyList(),
             status = ChatAiStatus.Idle,
             inputText = "",
             pendingImage = null
@@ -1097,23 +1088,5 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                 lastFailedWasImageGen = wasImageGen
             )
         }
-    }
-
-    private fun seedWelcomeMessage(name: String) {
-        _chatUiState.update { state ->
-            if (state.messages.isEmpty()) {
-                state.copy(messages = listOf(createWelcomeMessage(name)))
-            } else {
-                state
-            }
-        }
-    }
-
-    private fun createWelcomeMessage(name: String): ChatMessage {
-        val welcomeText = getApplication<Application>().getString(R.string.chat_welcome_message, name)
-        return ChatMessage(
-            text = welcomeText,
-            isFromUser = false
-        )
     }
 }

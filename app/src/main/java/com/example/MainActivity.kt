@@ -133,6 +133,7 @@ fun FutureVisionApp(
 
         composable(ROUTE_AI_CHAT) {
             AiTutorChatScreen(
+                studentName = studentName ?: "Student",
                 uiState = chatUiState,
                 isOnline = isOnline,
                 onInputChange = viewModel::onChatInputChanged,
