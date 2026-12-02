@@ -62,6 +62,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
@@ -77,7 +78,6 @@ import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -182,12 +182,12 @@ fun AiTutorChatScreen(
             engine = TextToSpeech(context) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     try {
-                        val indiaLocale = Locale("hi", "IN")
+                        val indiaLocale = Locale.forLanguageTag("hi-IN")
                         val result = engine?.setLanguage(indiaLocale)
                         if (result == TextToSpeech.LANG_MISSING_DATA ||
                             result == TextToSpeech.LANG_NOT_SUPPORTED
                         ) {
-                            engine?.setLanguage(Locale("en", "IN"))
+                            engine?.setLanguage(Locale.forLanguageTag("en-IN"))
                         }
                         mainHandler.post { ttsReady = true }
                     } catch (_: Exception) {
@@ -1100,7 +1100,7 @@ private fun ChatMessageBubble(
                                         imageVector = if (isSpeaking) {
                                             Icons.Filled.StopCircle
                                         } else {
-                                            Icons.Filled.VolumeUp
+                                            Icons.AutoMirrored.Filled.VolumeUp
                                         },
                                         contentDescription = if (isSpeaking) "Stop speaking" else "Read aloud",
                                         tint = if (isSpeaking) RoyalBluePrimary else MaterialTheme.colorScheme.onSurfaceVariant,
