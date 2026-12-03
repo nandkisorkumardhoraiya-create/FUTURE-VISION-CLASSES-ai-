@@ -97,9 +97,10 @@ object GeminiDirectClient {
             )
         }
 
-        val url = "$GEMINI_BASE_URL/$modelName:streamGenerateContent?alt=sse&key=$apiKey"
+        val url = "$GEMINI_BASE_URL/$modelName:streamGenerateContent?alt=sse"
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
@@ -125,6 +126,17 @@ object GeminiDirectClient {
                 if (line.startsWith("data:")) {
                     val dataPart = line.removePrefix("data:").trim()
                     if (dataPart.isNotEmpty() && dataPart != "[DONE]") {
+                        if (eventBuffer.isNotEmpty() &&
+                            eventBuffer.trimEnd().endsWith("}") &&
+                            dataPart.startsWith("{")
+                        ) {
+                            val chunkText = extractTextFromResponseJson(eventBuffer.toString())
+                            eventBuffer.clear()
+                            if (chunkText.isNotEmpty()) {
+                                emit(chunkText)
+                            }
+                        }
+                        if (eventBuffer.isNotEmpty()) eventBuffer.append('\n')
                         eventBuffer.append(dataPart)
                     }
                 } else if (line.isBlank() && eventBuffer.isNotEmpty()) {
@@ -226,9 +238,10 @@ object GeminiDirectClient {
             )
         }
 
-        val url = "$GEMINI_BASE_URL/$modelName:generateContent?key=$apiKey"
+        val url = "$GEMINI_BASE_URL/$modelName:generateContent"
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
@@ -270,9 +283,10 @@ object GeminiDirectClient {
             )
         }
 
-        val url = "$GEMINI_BASE_URL/$modelName:generateContent?key=$apiKey"
+        val url = "$GEMINI_BASE_URL/$modelName:generateContent"
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 

@@ -697,7 +697,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
                             prompt = cleaned
                         )
                     } catch (e: GeminiApiException) {
-                        if (e.httpCode == 404 || e.httpCode == 400) {
+                        if (e.httpCode in listOf(400, 404, 429, 503)) {
                             GeminiDirectClient.generateImage(
                                 modelName = GEMINI_IMAGE_FALLBACK_MODEL,
                                 prompt = cleaned
