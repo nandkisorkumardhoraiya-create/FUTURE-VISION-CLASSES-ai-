@@ -25,8 +25,8 @@ import java.util.concurrent.TimeUnit
 private const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 private const val PLACEHOLDER_KEY = "YOUR_GEMINI_API_KEY"
 
-const val GEMINI_CHAT_PRIMARY_MODEL = "gemini-2.5-flash"
-const val GEMINI_CHAT_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+const val GEMINI_CHAT_PRIMARY_MODEL = "gemini-3.5-flash-lite"
+const val GEMINI_CHAT_FALLBACK_MODEL = "gemini-2.5-flash"
 const val GEMINI_IMAGE_PRIMARY_MODEL = "gemini-2.5-flash-image"
 const val GEMINI_IMAGE_FALLBACK_MODEL = "gemini-2.0-flash-exp-image-generation"
 
@@ -90,8 +90,13 @@ object GeminiDirectClient {
                 "generationConfig",
                 JSONObject().apply {
                     put("temperature", temperature)
-                    if (modelName.startsWith("gemini-2.5-flash")) {
-                        put("thinkingConfig", JSONObject().put("thinkingBudget", 512))
+                    when {
+                        modelName.startsWith("gemini-3") -> {
+                            put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
+                        }
+                        modelName.startsWith("gemini-2.5-flash") -> {
+                            put("thinkingConfig", JSONObject().put("thinkingBudget", 512))
+                        }
                     }
                 }
             )
@@ -231,8 +236,13 @@ object GeminiDirectClient {
                     put("maxOutputTokens", 4096)
                     put("responseMimeType", "application/json")
                     put("responseSchema", rootSchema)
-                    if (modelName.startsWith("gemini-2.5-flash")) {
-                        put("thinkingConfig", JSONObject().put("thinkingBudget", 256))
+                    when {
+                        modelName.startsWith("gemini-3") -> {
+                            put("thinkingConfig", JSONObject().put("thinkingLevel", "MINIMAL"))
+                        }
+                        modelName.startsWith("gemini-2.5-flash") -> {
+                            put("thinkingConfig", JSONObject().put("thinkingBudget", 256))
+                        }
                     }
                 }
             )

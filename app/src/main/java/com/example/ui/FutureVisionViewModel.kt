@@ -1027,7 +1027,7 @@ class FutureVisionViewModel(application: Application) : AndroidViewModel(applica
 
     private fun isTransientError(e: Exception): Boolean {
         if (e is GeminiApiException) {
-            return e.httpCode in listOf(429, 500, 502, 503, 504)
+            return e.httpCode in listOf(404, 429, 500, 502, 503, 504)
         }
         if (e is IOException) return true
         val msg = e.message.orEmpty().lowercase()
